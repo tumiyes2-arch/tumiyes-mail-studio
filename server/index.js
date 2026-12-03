@@ -1,0 +1,50 @@
+import express from 'express'
+import cors from 'cors'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Resend } from 'resend'
+import { store } from './store.js'
+
+const app=express()
+const PORT=process.env.PORT||3001
+const __dirname=path.dirname(fileURLToPath(import.meta.url))
+app.use(cors())
+app.use(express.json({limit:'1mb'}))
+app.get('/api/health',(req,res)=>res.json({ok:true,service:'Tumiyes Mail Studio'}))
+app.get('/api/contacts',(req,res)=>res.json(store.contacts()))
+app.post('/api/contacts',(req,res)=>{
+  const {id,name,email,status='Subscribed'}=req.body||{}
+  if(!name||!email||!String(email).includes('@'))return res.status(400).json({error:'A valid name and email are required.'})
+  const item=store.addContact({id:id||crypto.randomUUID(),name:String(name).slice(0,120),email:String(email).toLowerCase().slice(0,254),status})
+  res.status(201).json(item)
+})
+app.delete('/api/contacts/:id',(req,res)=>{store.deleteContact(req.params.id);res.json({ok:true})})
+app.get('/api/campaigns',(req,res)=>res.json(store.campaigns()))
+app.post('/api/campaigns',(req,res)=>{
+  const {id,name,subject,body='',status='Draft'}=req.body||{}
+  if(!name||!subject)return res.status(400).json({error:'Campaign name and subject are required.'})
+  const item=store.addCampaign({id:id||crypto.randomUUID(),name,subject,body,status,sent:0,opens:0,clicks:0})
+  res.status(201).json(item)
+})
+app.post('/api/send-campaign',async(req,res)=>{
+  if(!process.env.RESEND_API_KEY)return res.status(503).json({error:'Email delivery is not configured yet. Add RESEND_API_KEY as a private server environment variable.'})
+  const {campaignId,subject,body,senderName='Tumiyes Mail Studio',senderEmail}=req.body||{}
+  if(!senderEmail||!senderEmail.includes('@'))return res.status(400).json({error:'A valid sender email is required.'})
+  const recipients=store.contacts().filter(c=>c.status==='Subscribed')
+  if(!recipients.length)return res.status(400).json({error:'There are no subscribed contacts to send to.'})
+  const resend=new Resend(process.env.RESEND_API_KEY)
+  let sent=0
+  const failures=[]
+  for(const contact of recipients){
+    const personalized=String(body||'').replaceAll('{{name}}',contact.name).replace(/\n/g,'<br/>')
+    const result=await resend.emails.send({from:`${senderName} <${senderEmail}>`,to:contact.email,subject,html:`<div style="font-family:Arial,sans-serif;line-height:1.7;color:#202b40">${personalized}</div>`})
+    if(result.error)failures.push({email:contact.email,error:result.error.message})
+    else sent++
+  }
+  store.updateCampaign(campaignId,{status:sent?'Sent':'Draft',sent})
+  res.json({sent,failed:failures.length,failures:failures.slice(0,5)})
+})
+const dist=path.join(process.cwd(),'dist')
+app.use(express.static(dist))
+app.get('*',(req,res)=>res.sendFile(path.join(dist,'index.html'),err=>{if(err)res.status(404).send('Build the frontend first with npm run build.')}))
+app.listen(PORT,'0.0.0.0',()=>console.log(`Tumiyes Mail Studio server listening on ${PORT}`))
