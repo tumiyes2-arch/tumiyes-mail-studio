@@ -23,9 +23,9 @@ app.post('/api/contacts',(req,res)=>{
 app.delete('/api/contacts/:id',(req,res)=>{store.deleteContact(req.params.id);res.json({ok:true})})
 app.get('/api/campaigns',(req,res)=>res.json(store.campaigns()))
 app.post('/api/campaigns',(req,res)=>{
-  const {id,name,subject,body='',status='Draft'}=req.body||{}
+  const {id,name,subject,body='',status='Draft',senderAccountId=''}=req.body||{}
   if(!name||!subject)return res.status(400).json({error:'Campaign name and subject are required.'})
-  const item=store.addCampaign({id:id||crypto.randomUUID(),name,subject,body,status,sent:0,opens:0,clicks:0})
+  const item=store.addCampaign({id:id||crypto.randomUUID(),name,subject,body,status,senderAccountId,sent:0,opens:0,clicks:0})
   res.status(201).json(item)
 })
 app.post('/api/send-campaign',async(req,res)=>{
