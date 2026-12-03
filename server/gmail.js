@@ -64,6 +64,8 @@ router.post('/send-one',async(req,res)=>{
     const {accountId,to,subject,text:bodyText}=req.body||{}
     if(!accountId||!to||!String(to).includes('@')||!subject||!bodyText)
       return res.status(400).json({error:'Choose a Gmail account and provide a valid recipient, subject and message.'})
+    const contact=(await store.contacts()).find(c=>String(c.email).toLowerCase()===String(to).toLowerCase())
+    if(!contact||contact.status!=='Subscribed')return res.status(403).json({error:'This recipient is not marked as subscribed. Only contacts with recorded permission can be sent email.'})
     const account=(await store.googleAccounts()).find(a=>a.id===accountId)
     if(!account)return res.status(404).json({error:'The selected Gmail account is not connected.'})
     const client=oauthClient()
