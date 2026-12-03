@@ -6,7 +6,25 @@ type Campaign = { id: string; name: string; subject: string; body: string; statu
 type GmailAccount = { id: string; email: string; connectedAt: string }
 type PreviewMessage = { contactId: string; name: string; email: string; subject: string; body: string; approved: boolean }
 
-function parseCSV(text:string): string[][] {\n  const rows:string[][]=[]; let row:string[]=[]; let cell=''; let quoted=false\n  for(let i=0;i<text.length;i++){\n    const ch=text[i]\n    if(ch==='"' && quoted && text[i+1]==='"'){cell+='"';i++}\n    else if(ch==='"') quoted=!quoted\n    else if(ch===',' && !quoted){row.push(cell.trim());cell=''}\n    else if((ch==='\\n'||ch==='\\r') && !quoted){\n      if(ch==='\\r'&&text[i+1]==='\\n')i++\n      row.push(cell.trim());cell=''\n      if(row.some(value=>value!==''))rows.push(row)\n      row=[]\n    } else cell+=ch\n  }\n  row.push(cell.trim());if(row.some(value=>value!==''))rows.push(row)\n  return rows\n}\n\nexport default function App() {
+function parseCSV(text:string): string[][] {
+  const rows:string[][]=[]; let row:string[]=[]; let cell=''; let quoted=false
+  for(let i=0;i<text.length;i++){
+    const ch=text[i]
+    if(ch==='"' && quoted && text[i+1]==='"'){cell+='"';i++}
+    else if(ch==='"') quoted=!quoted
+    else if(ch===',' && !quoted){row.push(cell.trim());cell=''}
+    else if((ch==='\n'||ch==='\r') && !quoted){
+      if(ch==='\r'&&text[i+1]==='\n')i++
+      row.push(cell.trim());cell=''
+      if(row.some(value=>value!==''))rows.push(row)
+      row=[]
+    } else cell+=ch
+  }
+  row.push(cell.trim());if(row.some(value=>value!==''))rows.push(row)
+  return rows
+}
+
+export default function App() {
   const [page, setPage] = useState('Overview')
   const [contacts, setContacts] = useState<Contact[]>([])
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
