@@ -26,11 +26,11 @@ export default function App() {
   const [consentConfirmed,setConsentConfirmed]=useState(false)
   const [generating,setGenerating]=useState(false)
   const [generationProgress,setGenerationProgress]=useState(0)
-  const [messages,setMessages]=useState<Message[]>([])
+  const [messages,setMessages]=useState<Message[]>(()=>{try{return JSON.parse(sessionStorage.getItem('tms-messages')||'[]')}catch{return []}})
   const [search,setSearch]=useState('')
   const [approvedAll,setApprovedAll]=useState(false)
-  const [queueIndex,setQueueIndex]=useState(0)
-  const [awaitingConfirmation,setAwaitingConfirmation]=useState(false)
+  const [queueIndex,setQueueIndex]=useState(()=>Number(sessionStorage.getItem('tms-queue-index')||0))
+  const [awaitingConfirmation,setAwaitingConfirmation]=useState(()=>sessionStorage.getItem('tms-awaiting-confirmation')==='true')
   const [sendingMode,setSendingMode]=useState(false)
   const [filter,setFilter]=useState('All')
 
@@ -42,7 +42,7 @@ export default function App() {
       if(c.ok)setContacts(await c.json())
     }catch{setApiReady(false);setAiReady(false)}
   }
-  useEffect(()=>{fetch('/api/auth/session').then(r=>r.json()).then(d=>{if(d.authenticated){setAuthenticated(true);load()}}).catch(()=>{}).finally(()=>setAuthChecking(false))},[])
+  useEffect(()=>{sessionStorage.setItem('tms-messages',JSON.stringify(messages))},[messages])\n  useEffect(()=>{sessionStorage.setItem('tms-queue-index',String(queueIndex))},[queueIndex])\n  useEffect(()=>{sessionStorage.setItem('tms-awaiting-confirmation',String(awaitingConfirmation))},[awaitingConfirmation])\n  useEffect(()=>{fetch('/api/auth/session').then(r=>r.json()).then(d=>{if(d.authenticated){setAuthenticated(true);load()}}).catch(()=>{}).finally(()=>setAuthChecking(false))},[])
   async function signIn(e:React.FormEvent){e.preventDefault();setLoginError('');try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});const d=await r.json();if(!r.ok){setLoginError(d.error||'Sign in failed');return}setAuthenticated(true);setPassword('');load()}catch{setLoginError('Could not reach the app server.')}}
   async function signOut(){await fetch('/api/auth/logout',{method:'POST'});setAuthenticated(false);setContacts([]);setMessages([])}
   async function importRecipients(){
@@ -95,7 +95,7 @@ export default function App() {
     window.location.href=href
   }
   function enterSending(){if(!approved.length){setNotice('Use Approve All before entering sending mode.');return}setQueueIndex(0);setAwaitingConfirmation(false);setSendingMode(true);setPage('Sending')}
-  function clearCampaign(){if(generating)return;setMessages([]);setApprovedAll(false);setQueueIndex(0);setAwaitingConfirmation(false);setEmailList('');setNotice('Current campaign cleared. Previously stored contacts and sent history are not deleted.')}
+  function clearCampaign(){if(generating)return;setMessages([]);sessionStorage.removeItem('tms-messages');setApprovedAll(false);setQueueIndex(0);setAwaitingConfirmation(false);sessionStorage.removeItem('tms-awaiting-confirmation');sessionStorage.removeItem('tms-queue-index');setEmailList('');setNotice('Current campaign cleared. Previously stored contacts and sent history are not deleted.')}
   if(authChecking)return <div className="auth-screen"><div className="auth-card"><h1>Tumiyes Mail Studio</h1><p>Checking secure session…</p></div></div>
   if(!authenticated)return <div className="auth-screen"><form className="auth-card" onSubmit={signIn}><div className="auth-mark"><Mail size={25}/></div><h1>Tumiyes Mail Studio</h1><p>Sign in to your private email workspace.</p><label>Owner password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter app password"/></label>{loginError&&<p className="auth-error">{loginError}</p>}<button className="primary">Sign in securely</button><small>Keep your password private.</small></form></div>
   return <div className="shell"><aside className="sidebar"><div className="brand"><span className="brand-icon"><Mail/></span><span><b>Tumiyes</b><small>MAIL STUDIO</small></span></div><p className="nav-caption">WORKSPACE</p>{(['Campaign','Contacts','Sending','Settings'] as Page[]).map((p,i)=><button key={p} className={page===p?'nav active':'nav'} onClick={()=>p==='Sending'&&approved.length===0?setNotice('Approve your generated messages first.'):setPage(p)}>{[<Sparkles/>,<Users/>,<Send/>,<Settings/>][i]}{p}</button>)}<div className="side-bottom"><span className={apiReady?'dot online':'dot'}/>{apiReady?'Backend connected':'Backend offline'}</div></aside>
