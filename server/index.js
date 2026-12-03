@@ -30,7 +30,8 @@ app.post('/api/contacts/import',(req,res)=>{
   for(const row of rows){
     const name=String(row?.name||'').trim().slice(0,120)
     const email=String(row?.email||'').trim().toLowerCase().slice(0,254)
-    const at=email.indexOf('@')\n    if(!name||at<1||!email.slice(at+1).includes('.')||email.endsWith('.')){invalid++;continue}
+    const at=email.indexOf('@')
+    if(!name||at<1||!email.slice(at+1).includes('.')||email.endsWith('.')){invalid++;continue}
     if(known.has(email)){duplicates++;continue}
     const optedIn=row?.optedIn===true
     store.addContact({id:crypto.randomUUID(),name,email,status:optedIn?'Subscribed':'Pending'})
