@@ -3,6 +3,7 @@ import { Mail, Users, BarChart3, Settings, Plus, Send, Menu } from 'lucide-react
 
 type Contact = { id: string; name: string; email: string; status: string }
 type Campaign = { id: string; name: string; subject: string; body: string; status: string; sent: number; opens: number; clicks: number }
+type GmailAccount = { id: string; email: string; connectedAt: string }
 
 export default function App() {
   const [page, setPage] = useState('Overview')
@@ -15,15 +16,28 @@ export default function App() {
   const [body, setBody] = useState('')
   const [notice, setNotice] = useState('')
   const [apiReady, setApiReady] = useState(false)
+  const [gmailAccounts, setGmailAccounts] = useState<GmailAccount[]>([])
+  const [gmailConfigured, setGmailConfigured] = useState(false)
 
   async function load() {
     try {
-      const [c, m, h] = await Promise.all([fetch('/api/contacts'), fetch('/api/campaigns'), fetch('/api/health')])
+      const [c, m, h, g] = await Promise.all([fetch('/api/contacts'), fetch('/api/campaigns'), fetch('/api/health'), fetch('/api/gmail/status')])
       if (c.ok && m.ok) { setContacts(await c.json()); setCampaigns(await m.json()) }
+      if (g.ok) { const data = await g.json(); setGmailAccounts(data.accounts || []); setGmailConfigured(Boolean(data.configured)) }
       setApiReady(h.ok)
     } catch { setApiReady(false) }
   }
   useEffect(() => { load() }, [])
+  async function connectGmail() {
+    const r = await fetch('/api/gmail/connect')
+    const data = await r.json()
+    if (r.ok && data.url) window.location.href = data.url
+    else setNotice(data.error || 'Could not start Gmail connection')
+  }
+  async function disconnectGmail(id: string) {
+    const r = await fetch('/api/gmail/accounts/' + encodeURIComponent(id), { method: 'DELETE' })
+    if (r.ok) { setNotice('Gmail account disconnected'); load() } else setNotice('Could not disconnect account')
+  }
   async function addContact(e: React.FormEvent) {
     e.preventDefault()
     const r = await fetch('/api/contacts', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name,email}) })
@@ -50,7 +64,7 @@ export default function App() {
       {page==='Campaigns' && <div className="columns"><div className="panel"><h3>Create a campaign</h3><form onSubmit={addCampaign}><label>Campaign name<input required value={campaignName} onChange={e=>setCampaignName(e.target.value)} placeholder="December newsletter"/></label><label>Email subject<input required value={subject} onChange={e=>setSubject(e.target.value)} placeholder="Your subject line"/></label><label>Email content<textarea rows={7} value={body} onChange={e=>setBody(e.target.value)} placeholder="Write your email here. Use {{name}} to personalize."/></label><button className="primary">Save draft</button></form></div><div className="panel"><h3>Your campaigns</h3><CampaignList campaigns={campaigns}/></div></div>}
       {page==='Contacts' && <div className="columns"><div className="panel"><h3>Add a contact</h3><form onSubmit={addContact}><label>Full name<input required value={name} onChange={e=>setName(e.target.value)} placeholder="Contact name"/></label><label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com"/></label><button className="primary">Add contact</button></form><p className="hint">Only add people who have agreed to receive your emails.</p></div><div className="panel"><h3>Contact list ({contacts.length})</h3>{contacts.length===0?<p className="hint">Your contacts will appear here.</p>:contacts.map(c=><div className="list-row" key={c.id}><b>{c.name}</b><span>{c.email}</span></div>)}</div></div>}
       {page==='Analytics' && <div className="panel"><h3>Campaign performance</h3><p className="hint">Actual open and click tracking is not connected yet. Summary values are based on campaign data stored by the app.</p><CampaignList campaigns={campaigns}/></div>}
-      {page==='Settings' && <div className="panel"><h3>Email delivery setup</h3><p>Live email sending requires a verified sender address and a private RESEND_API_KEY on your hosting provider.</p><p className="hint">Never paste your API key into the public frontend or commit it to GitHub. Authentication and unsubscribe/compliance features still need to be added before bulk marketing use.</p></div>}
+      {page==='Settings' && <div className="columns"><div className="panel"><h3>Gmail accounts</h3><p className="hint">Connect Gmail accounts securely through Google. You can add or disconnect accounts here and choose a sender later when preparing a campaign.</p><button className="primary" onClick={connectGmail}>Connect a Gmail account</button>{!gmailConfigured && <p className="hint">Google OAuth setup is still required on the hosting service before this button can connect an account.</p>}</div><div className="panel"><h3>Connected accounts ({gmailAccounts.length})</h3>{gmailAccounts.length===0?<p className="hint">No Gmail accounts connected yet.</p>:gmailAccounts.map(a=><div className="list-row" key={a.id}><b>{a.email}</b><button className="tag" onClick={()=>disconnectGmail(a.id)}>Disconnect</button></div>)}</div></div>}
       </section><footer>© 2026 Tumiyes Mail Studio <span>Built for meaningful connections ✦</span></footer>
     </main>{notice&&<button className="toast" onClick={()=>setNotice('')}>{notice} · close</button>}
   </div>
