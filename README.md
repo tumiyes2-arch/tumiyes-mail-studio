@@ -9,9 +9,9 @@ A private campaign-preparation workspace built with React, TypeScript, Vite, and
 3. The server records recipients as subscribed and generates one message at a time through Cloudflare Workers AI.
 4. Review and edit the generated messages, then use **Approve All**.
 5. Enter the sending screen. The website opens a prefilled email compose window using a `mailto:` handoff to the phone's configured mail app (intended to be Gmail Go).
-6. After sending in the mail app, return to the website and tap the same fixed-position button to confirm that message and open the next one.
+6. The Auto Clicker taps Send in Gmail Go, then returns to the browser. When the browser becomes visible again, the website automatically marks the opened item complete and prepares the next email. The Auto Clicker can then tap the same fixed-position button again.
 
-The app deliberately does not connect to Gmail accounts, request Google OAuth, or send mail through the Gmail API. Opening a compose window is not proof of delivery. The app marks a message **Sent confirmed** only after the user explicitly confirms sending. If the user cancels or is unsure, do not confirm it.
+The app deliberately does not connect to Gmail accounts, request Google OAuth, or send mail through the Gmail API. Opening a compose window is not proof of delivery. The website cannot independently verify Gmail delivery: it treats the browser becoming visible again as completion. Configure the Auto Clicker to return to the browser only after it has tapped Send. If a message is cancelled or Send was not tapped, do not run the return step.
 
 ## Required hosting environment
 
@@ -30,7 +30,7 @@ Cloudflare's free AI allocation is limited and can change. A quota or provider e
 
 - Use only recipient lists with documented permission to receive your messages. Respect opt-outs and applicable email laws and provider limits.
 - The current generation interface accepts email addresses only. It does not research recipients or infer names/business facts. Add verified recipient context before asking the AI to refer to specific business details.
-- Gmail Go handoff must be tested on the actual Android device. Android may require a return/back action from Gmail Go to the browser. Auto Clicker timing and coordinates must be configured and tested manually.
+- Gmail Go handoff and the full automatic Auto Clicker loop must be tested on the actual Android device before real use. The Auto Clicker must handle returning from Gmail Go to the browser after tapping Send. Its timing and screen coordinates must be calibrated on the phone.
 - A mailto handoff can be limited by Android/browser URL handling and message length. This is not a bulk-send API.
 - The current message review list is held in the active browser session; do not clear browser data or close the page before finishing a campaign.
 
