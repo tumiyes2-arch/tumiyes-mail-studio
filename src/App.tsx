@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mail, Users, BarChart3, Settings, Plus, Send, Menu } from 'lucide-react'
 
 type Contact = { id: string; name: string; email: string; status: string }
@@ -21,6 +21,12 @@ export default function App() {
   const [gmailConfigured, setGmailConfigured] = useState(false)
   const [senderAccountId, setSenderAccountId] = useState('')
   const [previews, setPreviews] = useState<PreviewMessage[]>([])
+  const [sendDelay, setSendDelay] = useState('30')
+  const [sending, setSending] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [sendStatuses, setSendStatuses] = useState<Record<string,string>>({})
+  const pauseRef = useRef(false)
+  const stopRef = useRef(false)
 
   async function load() {
     try {
@@ -47,6 +53,27 @@ export default function App() {
     setNotice(eligible.length ? `Generated ${eligible.length} message previews for review` : 'No subscribed contacts to preview')
   }
   function updatePreview(index:number, patch:Partial<PreviewMessage>) { setPreviews(items=>items.map((item,i)=>i===index?{...item,...patch}:item)) }
+  async function startSending() {
+    const approved = previews.filter(item => item.approved)
+    if (!senderAccountId || approved.length===0 || sending) return
+    stopRef.current = false; pauseRef.current = false; setPaused(false); setSending(true)
+    let completed = 0
+    for (const item of approved) {
+      while (pauseRef.current && !stopRef.current) await new Promise(resolve=>setTimeout(resolve,250))
+      if (stopRef.current) break
+      setSendStatuses(current=>({...current,[item.contactId]:'Sending'}))
+      try {
+        const response = await fetch('/api/gmail/send-one',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accountId:senderAccountId,to:item.email,subject:item.subject,text:item.body})})
+        const data = await response.json()
+        setSendStatuses(current=>({...current,[item.contactId]:response.ok?'Sent':'Failed'}))
+        if (!response.ok) setNotice(data.error || `Could not send to ${item.email}`)
+      } catch { setSendStatuses(current=>({...current,[item.contactId]:'Failed'})) }
+      completed++
+      if (completed<approved.length && !stopRef.current) await new Promise(resolve=>setTimeout(resolve,Math.max(10,Number(sendDelay))*1000))
+    }
+    setSending(false); setPaused(false); pauseRef.current=false
+    setNotice(stopRef.current?'Sending stopped':`Sending finished. Processed ${completed} approved messages.`)
+  }
   async function addContact(e: React.FormEvent) {
     e.preventDefault()
     const r = await fetch('/api/contacts', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name,email}) })
@@ -83,7 +110,7 @@ export default function App() {
           </form></div>
           <div className="panel"><h3>Your campaigns</h3><CampaignList campaigns={campaigns}/></div>
         </div>
-        {previews.length>0 && <div className="panel preview-panel"><h3>Personalized message review ({previews.length})</h3><p className="hint">Review and edit each message. Approval here is a review step; sending controls are still being built.</p>{previews.map((item,index)=><div className="preview-item" key={item.contactId}><div className="preview-head"><div><b>{item.name}</b><small>{item.email}</small></div><label className="approval"><input type="checkbox" checked={item.approved} onChange={e=>updatePreview(index,{approved:e.target.checked})}/> Approve</label></div><label>Subject<input value={item.subject} onChange={e=>updatePreview(index,{subject:e.target.value})}/></label><label>Message<textarea rows={4} value={item.body} onChange={e=>updatePreview(index,{body:e.target.value})}/></label></div>)}</div>}
+        {previews.length>0 && <div className="panel preview-panel"><h3>Personalized message review ({previews.length})</h3><p className="hint">Review and edit each message. Only approved messages are included in the sending queue.</p><div className="send-controls"><label>Delay between emails<select value={sendDelay} onChange={e=>setSendDelay(e.target.value)} disabled={sending}><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="120">120 seconds</option></select></label><button className="primary" disabled={sending || !previews.some(item=>item.approved) || !senderAccountId} onClick={startSending}>Send approved messages ({previews.filter(item=>item.approved).length})</button>{sending && <><button className="secondary" onClick={()=>{pauseRef.current=!pauseRef.current;setPaused(pauseRef.current)}}>{paused?'Resume':'Pause'}</button><button className="secondary" onClick={()=>{stopRef.current=true;pauseRef.current=false;setPaused(false)}}>Stop</button></>}</div>{previews.map((item,index)=><div className="preview-item" key={item.contactId}><div className="preview-head"><div><b>{item.name}</b><small>{item.email} · {sendStatuses[item.contactId] || (item.approved ? "Approved" : "Not approved")}</small></div><label className="approval"><input type="checkbox" checked={item.approved} onChange={e=>updatePreview(index,{approved:e.target.checked})}/> Approve</label></div><label>Subject<input value={item.subject} onChange={e=>updatePreview(index,{subject:e.target.value})}/></label><label>Message<textarea rows={4} value={item.body} onChange={e=>updatePreview(index,{body:e.target.value})}/></label></div>)}</div>}
       </>}
       {page==='Contacts' && <div className="columns"><div className="panel"><h3>Add a contact</h3><form onSubmit={addContact}><label>Full name<input required value={name} onChange={e=>setName(e.target.value)} placeholder="Contact name"/></label><label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com"/></label><button className="primary">Add contact</button></form><p className="hint">Only add people who have agreed to receive your emails.</p></div><div className="panel"><h3>Contact list ({contacts.length})</h3>{contacts.length===0?<p className="hint">Your contacts will appear here.</p>:contacts.map(c=><div className="list-row" key={c.id}><b>{c.name}</b><span>{c.email}</span></div>)}</div></div>}
       {page==='Analytics' && <div className="panel"><h3>Campaign performance</h3><p className="hint">Actual open and click tracking is not connected yet. Summary values are based on campaign data stored by the app.</p><CampaignList campaigns={campaigns}/></div>}
