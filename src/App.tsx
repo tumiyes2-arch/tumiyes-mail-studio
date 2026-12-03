@@ -41,7 +41,10 @@ export default function App() {
       if(c.ok)setContacts(await c.json())
     }catch{setApiReady(false);setAiReady(false)}
   }
-  useEffect(()=>{sessionStorage.setItem('tms-messages',JSON.stringify(messages))},[messages])\n  useEffect(()=>{sessionStorage.setItem('tms-queue-index',String(queueIndex))},[queueIndex])\n  useEffect(()=>{sessionStorage.setItem('tms-awaiting-confirmation',String(awaitingConfirmation))},[awaitingConfirmation])\n  useEffect(()=>{fetch('/api/auth/session').then(r=>r.json()).then(d=>{if(d.authenticated){setAuthenticated(true);load()}}).catch(()=>{}).finally(()=>setAuthChecking(false))},[])
+  useEffect(()=>{sessionStorage.setItem('tms-messages',JSON.stringify(messages))},[messages])
+  useEffect(()=>{sessionStorage.setItem('tms-queue-index',String(queueIndex))},[queueIndex])
+  useEffect(()=>{sessionStorage.setItem('tms-awaiting-confirmation',String(awaitingConfirmation))},[awaitingConfirmation])
+  useEffect(()=>{fetch('/api/auth/session').then(r=>r.json()).then(d=>{if(d.authenticated){setAuthenticated(true);load()}}).catch(()=>{}).finally(()=>setAuthChecking(false))},[])
   async function signIn(e:React.FormEvent){e.preventDefault();setLoginError('');try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});const d=await r.json();if(!r.ok){setLoginError(d.error||'Sign in failed');return}setAuthenticated(true);setPassword('');load()}catch{setLoginError('Could not reach the app server.')}}
   async function signOut(){await fetch('/api/auth/logout',{method:'POST'});setAuthenticated(false);setContacts([]);setMessages([])}
   async function importRecipients(){
@@ -79,7 +82,7 @@ export default function App() {
     setGenerating(false)
     if(created.length)setNotice(`Generated ${created.length} of ${recipients.length} messages. Review them, then use Approve All.`)
   }
-  function editMessage(id:string,patch:Partial<Message>){setMessages(items=>items.map(m=>m.id===id?{...m,...patch,status:m.status==='Draft'?'Draft':m.status}))}
+  function editMessage(id:string,patch:Partial<Message>){setMessages(items=>items.map(m=>m.id===id?{...m,...patch}:m))}
   const approved=useMemo(()=>messages.filter(m=>m.approved),[messages])
   const queue=useMemo(()=>approved.filter(m=>m.status!=='Sent confirmed'),[approved])
   const current=queue[queueIndex]
