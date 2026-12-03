@@ -1,16 +1,13 @@
 import express from 'express'
-import cors from 'cors'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { Resend } from 'resend'
 import { store } from './store.js'
 import gmailRouter from './gmail.js'
 
 const app=express()
 const PORT=process.env.PORT||3001
 const __dirname=path.dirname(fileURLToPath(import.meta.url))
-app.use(cors())
 app.use(express.json({limit:'1mb'}))
 
 function parseCookies(header=''){
@@ -103,24 +100,7 @@ app.post('/api/campaigns',async(req,res)=>{
   const item=await store.addCampaign({id:id||crypto.randomUUID(),name,subject,body,status,senderAccountId,sent:0,opens:0,clicks:0})
   res.status(201).json(item)
 })
-app.post('/api/send-campaign',async(req,res)=>{
-  if(!process.env.RESEND_API_KEY)return res.status(503).json({error:'Email delivery is not configured yet. Add RESEND_API_KEY as a private server environment variable.'})
-  const {campaignId,subject,body,senderName='Tumiyes Mail Studio',senderEmail}=req.body||{}
-  if(!senderEmail||!senderEmail.includes('@'))return res.status(400).json({error:'A valid sender email is required.'})
-  const recipients=(await store.contacts()).filter(c=>c.status==='Subscribed')
-  if(!recipients.length)return res.status(400).json({error:'There are no subscribed contacts to send to.'})
-  const resend=new Resend(process.env.RESEND_API_KEY)
-  let sent=0
-  const failures=[]
-  for(const contact of recipients){
-    const personalized=String(body||'').replaceAll('{{name}}',contact.name).replace(/\n/g,'<br/>')
-    const result=await resend.emails.send({from:`${senderName} <${senderEmail}>`,to:contact.email,subject,html:`<div style="font-family:Arial,sans-serif;line-height:1.7;color:#202b40">${personalized}</div>`})
-    if(result.error)failures.push({email:contact.email,error:result.error.message})
-    else sent++
-  }
-  await store.updateCampaign(campaignId,{status:sent?'Sent':'Draft',sent})
-  res.json({sent,failed:failures.length,failures:failures.slice(0,5)})
-})
+// Legacy bulk-send route removed: delivery uses the reviewed, individually approved Gmail flow.
 const dist=path.join(process.cwd(),'dist')
 app.use(express.static(dist))
 app.get('*',(req,res)=>res.sendFile(path.join(dist,'index.html'),err=>{if(err)res.status(404).send('Build the frontend first with npm run build.')}))
