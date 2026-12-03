@@ -21,6 +21,24 @@ app.post('/api/contacts',(req,res)=>{
   res.status(201).json(item)
 })
 app.delete('/api/contacts/:id',(req,res)=>{store.deleteContact(req.params.id);res.json({ok:true})})
+app.post('/api/contacts/import',(req,res)=>{
+  const rows=Array.isArray(req.body?.contacts)?req.body.contacts:[]
+  if(!rows.length)return res.status(400).json({error:'No contact rows were supplied.'})
+  if(rows.length>500)return res.status(400).json({error:'Import is limited to 500 rows at a time.'})
+  const known=new Set(store.contacts().map(c=>String(c.email).toLowerCase()))
+  let imported=0,duplicates=0,invalid=0
+  for(const row of rows){
+    const name=String(row?.name||'').trim().slice(0,120)
+    const email=String(row?.email||'').trim().toLowerCase().slice(0,254)
+    if(!name||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){invalid++;continue}
+    if(known.has(email)){duplicates++;continue}
+    const optedIn=row?.optedIn===true
+    store.addContact({id:crypto.randomUUID(),name,email,status:optedIn?'Subscribed':'Pending'})
+    known.add(email);imported++
+  }
+  res.status(200).json({imported,duplicates,invalid})
+})
+
 app.get('/api/campaigns',(req,res)=>res.json(store.campaigns()))
 app.post('/api/campaigns',(req,res)=>{
   const {id,name,subject,body='',status='Draft',senderAccountId=''}=req.body||{}
