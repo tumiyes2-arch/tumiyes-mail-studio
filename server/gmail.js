@@ -29,7 +29,7 @@ function decrypt(value){
   return Buffer.concat([decipher.update(Buffer.from(data,'hex')),decipher.final()]).toString('utf8')
 }
 
-router.get('/status',(req,res)=>res.json({configured:configured(),accounts:store.googleAccounts().map(({id,email,connectedAt})=>({id,email,connectedAt}))}))
+router.get('/status',async(req,res)=>res.json({configured:configured(),accounts:(await store.googleAccounts()).map(({id,email,connectedAt})=>({id,email,connectedAt}))}))
 router.get('/connect',(req,res)=>{
   try{
     const state=crypto.randomBytes(24).toString('hex')
@@ -54,8 +54,8 @@ router.get('/callback',async(req,res)=>{
     const profile=await oauth2.userinfo.get()
     const email=String(profile.data.email||'').toLowerCase()
     if(!email||!tokens.refresh_token)return res.status(400).send('Google did not return the required account details. Try connecting again and approve access.')
-    const existing=store.googleAccounts().find(a=>a.email===email)
-    store.saveGoogleAccount({id:existing?.id||crypto.randomUUID(),email,refreshToken:encrypt(tokens.refresh_token),connectedAt:new Date().toISOString()})
+    const existing=(await store.googleAccounts()).find(a=>a.email===email)
+    await store.saveGoogleAccount({id:existing?.id||crypto.randomUUID(),email,refreshToken:encrypt(tokens.refresh_token),connectedAt:new Date().toISOString()})
     res.redirect('/?gmail=connected')
   }catch(error){res.status(500).send('Could not finish Gmail connection. Return to the app and try again.')}
 })
@@ -64,7 +64,7 @@ router.post('/send-one',async(req,res)=>{
     const {accountId,to,subject,text:bodyText}=req.body||{}
     if(!accountId||!to||!String(to).includes('@')||!subject||!bodyText)
       return res.status(400).json({error:'Choose a Gmail account and provide a valid recipient, subject and message.'})
-    const account=store.googleAccounts().find(a=>a.id===accountId)
+    const account=(await store.googleAccounts()).find(a=>a.id===accountId)
     if(!account)return res.status(404).json({error:'The selected Gmail account is not connected.'})
     const client=oauthClient()
     client.setCredentials({refresh_token:decrypt(account.refreshToken)})
@@ -87,8 +87,8 @@ router.post('/send-one',async(req,res)=>{
     res.status(502).json({error:'Gmail could not send this message. Check the connection, account permissions and Gmail sending limits.'})
   }
 })
-router.delete('/accounts/:id',(req,res)=>{
-  store.deleteGoogleAccount(req.params.id)
+router.delete('/accounts/:id',async(req,res)=>{
+  await store.deleteGoogleAccount(req.params.id)
   res.json({ok:true})
 })
 
