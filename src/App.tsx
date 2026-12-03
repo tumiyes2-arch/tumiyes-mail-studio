@@ -44,6 +44,23 @@ export default function App() {
   useEffect(()=>{sessionStorage.setItem('tms-messages',JSON.stringify(messages))},[messages])
   useEffect(()=>{sessionStorage.setItem('tms-queue-index',String(queueIndex))},[queueIndex])
   useEffect(()=>{sessionStorage.setItem('tms-awaiting-confirmation',String(awaitingConfirmation))},[awaitingConfirmation])
+  useEffect(()=>{
+    if(!awaitingConfirmation)return
+    const handleReturn=()=>{
+      if(document.visibilityState!=='visible')return
+      setMessages(items=>{
+        const updated=items.map(m=>m.status==='Opened — not confirmed sent'?{...m,status:'Sent confirmed' as const}:m)
+        sessionStorage.setItem('tms-messages',JSON.stringify(updated))
+        return updated
+      })
+      sessionStorage.setItem('tms-awaiting-confirmation','false')
+      setAwaitingConfirmation(false)
+      setQueueIndex(0)
+      setNotice('Returned from Gmail Go. The next email is ready for the Auto Clicker.')
+    }
+    document.addEventListener('visibilitychange',handleReturn)
+    return()=>document.removeEventListener('visibilitychange',handleReturn)
+  },[awaitingConfirmation])
   useEffect(()=>{fetch('/api/auth/session').then(r=>r.json()).then(d=>{if(d.authenticated){setAuthenticated(true);load()}}).catch(()=>{}).finally(()=>setAuthChecking(false))},[])
   async function signIn(e:React.FormEvent){e.preventDefault();setLoginError('');try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});const d=await r.json();if(!r.ok){setLoginError(d.error||'Sign in failed');return}setAuthenticated(true);setPassword('');load()}catch{setLoginError('Could not reach the app server.')}}
   async function signOut(){await fetch('/api/auth/logout',{method:'POST'});setAuthenticated(false);setContacts([]);setMessages([])}
@@ -89,25 +106,7 @@ export default function App() {
   const visible=messages.filter(m=>(filter==='All'||m.status===filter)&&(!search||m.email.toLowerCase().includes(search.toLowerCase())||m.subject.toLowerCase().includes(search.toLowerCase())))
   function approveAll(){setMessages(items=>items.map(m=>({...m,approved:true,status:m.status==='Draft'?'Approved':m.status})));setApprovedAll(true);setNotice(`Approved all ${messages.length} messages. You can now enter the sending screen.`)}
   function openCurrent(){
-    if(!current)return
-    if(awaitingConfirmation){
-      const next=queue.find(item=>item.id!==current.id)
-      const updated=messages.map(m=>m.id===current.id?{...m,status:'Sent confirmed' as const}:next&&m.id===next.id?{...m,status:'Opened — not confirmed sent' as const}:m)
-      sessionStorage.setItem('tms-messages',JSON.stringify(updated))
-      setMessages(updated)
-      setQueueIndex(0)
-      if(next){
-        sessionStorage.setItem('tms-awaiting-confirmation','true')
-        setAwaitingConfirmation(true)
-        const href=`mailto:${encodeURIComponent(next.email)}?subject=${encodeURIComponent(next.subject)}&body=${encodeURIComponent(next.body)}`
-        window.location.href=href
-      }else{
-        sessionStorage.setItem('tms-awaiting-confirmation','false')
-        setAwaitingConfirmation(false)
-        setNotice('All approved messages have been confirmed. Sending queue complete.')
-      }
-      return
-    }
+    if(!current||awaitingConfirmation)return
     const updated=messages.map(m=>m.id===current.id?{...m,status:'Opened — not confirmed sent' as const}:m)
     sessionStorage.setItem('tms-messages',JSON.stringify(updated))
     sessionStorage.setItem('tms-awaiting-confirmation','true')
@@ -125,7 +124,7 @@ export default function App() {
   <section className="content"><div className="heading"><div><small>EMAIL WORKSPACE</small><h1>{page==='Campaign'?'Create personalised emails':page}</h1><p>Prepare your messages, review them together, then hand them to Gmail Go.</p></div><span className={aiReady?'pill green':'pill'}>{aiReady?'AI connected':'AI setup needed'}</span></div>
   {page==='Campaign'&&<><div className="panel"><h3>1. Campaign control centre</h3><label>Paste recipient email addresses (one per line, or comma-separated)<textarea rows={6} value={emailList} onChange={e=>setEmailList(e.target.value)} placeholder={'store@example.com\nhello@example.org'}/></label><p className="hint">{parseEmails(emailList).length} valid unique email addresses detected. Maximum 160 per generation batch.</p><label>Main instruction for AI<textarea rows={5} value={instruction} onChange={e=>setInstruction(e.target.value)} placeholder="Example: Introduce my e-commerce services in a natural, professional way. Ask whether they ship directly to customers in the USA or Europe. Do not invent facts about the recipient."/></label><label className="approval"><input type="checkbox" checked={consentConfirmed} onChange={e=>setConsentConfirmed(e.target.checked)}/> I confirm every recipient has agreed to receive these emails and will honour opt-outs.</label><div className="send-controls"><button className="secondary" onClick={importRecipients} disabled={generating}>Save recipients to contacts</button><button className="primary" onClick={generate} disabled={generating||!aiReady}>{generating?'Generating…':'Generate personalised messages'} <Sparkles size={15}/></button></div>{generating&&<p className="hint">Generated {generationProgress} messages so far. Processing one recipient at a time to avoid oversized AI requests.</p>}</div>
   {messages.length>0&&<div className="panel preview-panel"><div className="review-heading"><div><h3>2. Generated messages ({messages.length})</h3><p className="hint">Edit any message you want. Approval is one action for the entire batch.</p></div><button className="primary" onClick={approveAll} disabled={generating}>Approve All ({messages.length})</button></div><div className="send-controls"><input aria-label="Search messages" placeholder="Search recipient or subject" value={search} onChange={e=>setSearch(e.target.value)}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option>All</option><option>Draft</option><option>Approved</option><option>Opened — not confirmed sent</option><option>Sent confirmed</option></select></div>{visible.map(m=><article className="preview-item" key={m.id}><div className="preview-head"><div><b>{m.email}</b><small>{m.status}</small></div><span className="tag">{m.approved?'Approved':'Not approved'}</span></div><label>Subject<input value={m.subject} onChange={e=>editMessage(m.id,{subject:e.target.value})}/></label><label>Message<textarea rows={5} value={m.body} onChange={e=>editMessage(m.id,{body:e.target.value})}/></label></article>)}<div className="send-controls"><button className="primary" disabled={!approved.length||generating} onClick={enterSending}>Continue to sending ({approved.length} approved)</button><button className="secondary" onClick={clearCampaign} disabled={generating}>Clear campaign</button></div></div>}</>}
-  {page==='Sending'&&<div className="panel send-screen"><div className="review-heading"><div><h3>Gmail Go sending queue</h3><p className="hint">Keep this page open. The same button stays in the same position.</p></div><button className="secondary" onClick={()=>{setPage('Campaign')}}><ArrowLeft size={14}/> Back to review</button></div><div className="queue-count">{queue.length} messages remaining</div>{current?<><div className="queue-recipient"><small>CURRENT RECIPIENT</small><strong>{current.email}</strong><span>{current.subject}</span><p className="hint">{awaitingConfirmation?'After sending in Gmail Go, return here and tap the same button to confirm and open the next message.':'Tap to open this message in Gmail Go with the recipient, subject and body filled in.'}</p></div><button className="queue-button" onClick={openCurrent}>{awaitingConfirmation?'Confirm Sent & Open Next Email':'Open Next Email'} <Send size={18}/></button><p className="hint">Important: opening Gmail Go does not prove the email was sent. The next message advances only after you confirm.</p></>:<div className="queue-recipient"><CheckCircle2 size={30}/><strong>All approved messages are confirmed.</strong><button className="secondary" onClick={()=>setPage('Campaign')}>Return to campaign</button></div>}</div>}
+  {page==='Sending'&&<div className="panel send-screen"><div className="review-heading"><div><h3>Gmail Go sending queue</h3><p className="hint">Keep this page open. The same button stays in the same position.</p></div><button className="secondary" onClick={()=>{setPage('Campaign')}}><ArrowLeft size={14}/> Back to review</button></div><div className="queue-count">{queue.length} messages remaining</div>{current?<><div className="queue-recipient"><small>CURRENT RECIPIENT</small><strong>{current.email}</strong><span>{current.subject}</span><p className="hint">{awaitingConfirmation?'Waiting for the Auto Clicker to return from Gmail Go after tapping Send. The next email will then be ready automatically.':'The Auto Clicker taps this button to open the next message in Gmail Go.'}</p></div><button className="queue-button" onClick={openCurrent}>Open Next Email <Send size={18}/></button><p className="hint">The Auto Clicker should return to this page only after tapping Send. On return, this queue marks that message complete and prepares the next one; it cannot independently verify Gmail delivery.</p></>:<div className="queue-recipient"><CheckCircle2 size={30}/><strong>All approved messages are confirmed.</strong><button className="secondary" onClick={()=>setPage('Campaign')}>Return to campaign</button></div>}</div>}
   {page==='Contacts'&&<div className="panel"><h3>Saved contacts ({contacts.length})</h3><p className="hint">Only recipients marked Subscribed are eligible for AI generation. Pending contacts are not included.</p>{contacts.map(c=><div className="list-row" key={c.id}><div><b>{c.name||'Name not supplied'}</b><small>{c.email}</small></div><span className="tag">{c.status}</span></div>)}</div>}
   {page==='Settings'&&<div className="panel"><h3>Service status</h3><p>Backend: {apiReady?'Connected':'Not connected'}</p><p>AI generation: {aiReady?'Configured':'Not configured'}</p><p className="hint">Gmail accounts are not connected to this website. Messages are handed to Gmail Go through your phone email app. Cloudflare AI credentials must be configured by the owner on the hosting service. No automatic paid fallback is enabled.</p></div>}
   </section><footer>© 2026 Tumiyes Mail Studio <span>Prepared carefully ✦</span></footer></main>{notice&&<button className="toast" onClick={()=>setNotice('')}>{notice} · close</button>}</div>
