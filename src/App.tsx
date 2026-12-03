@@ -91,9 +91,17 @@ export default function App() {
   function openCurrent(){
     if(!current)return
     if(awaitingConfirmation){
-      setMessages(items=>items.map(m=>m.id===current.id?{...m,status:'Sent confirmed'}:m))
-      setAwaitingConfirmation(false);setQueueIndex(0)
-      setNotice('Marked as sent based on your confirmation. Next email is ready.')
+      const next=queue.find(item=>item.id!==current.id)
+      setMessages(items=>items.map(m=>m.id===current.id?{...m,status:'Sent confirmed'}:next&&m.id===next.id?{...m,status:'Opened — not confirmed sent'}:m))
+      setQueueIndex(0)
+      if(next){
+        setAwaitingConfirmation(true)
+        const href=`mailto:${encodeURIComponent(next.email)}?subject=${encodeURIComponent(next.subject)}&body=${encodeURIComponent(next.body)}`
+        window.location.href=href
+      }else{
+        setAwaitingConfirmation(false)
+        setNotice('All approved messages have been confirmed. Sending queue complete.')
+      }
       return
     }
     const href=`mailto:${encodeURIComponent(current.email)}?subject=${encodeURIComponent(current.subject)}&body=${encodeURIComponent(current.body)}`
