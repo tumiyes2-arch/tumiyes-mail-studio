@@ -59,6 +59,34 @@ router.get('/callback',async(req,res)=>{
     res.redirect('/?gmail=connected')
   }catch(error){res.status(500).send('Could not finish Gmail connection. Return to the app and try again.')}
 })
+router.post('/send-one',async(req,res)=>{
+  try{
+    const {accountId,to,subject,text:bodyText}=req.body||{}
+    if(!accountId||!to||!String(to).includes('@')||!subject||!bodyText)
+      return res.status(400).json({error:'Choose a Gmail account and provide a valid recipient, subject and message.'})
+    const account=store.googleAccounts().find(a=>a.id===accountId)
+    if(!account)return res.status(404).json({error:'The selected Gmail account is not connected.'})
+    const client=oauthClient()
+    client.setCredentials({refresh_token:decrypt(account.refreshToken)})
+    const gmail=google.gmail({version:'v1',auth:client})
+    const clean=(value)=>String(value).replace(/[\\r\\n]+/g,' ').trim()
+    const lines=[
+      `To: ${clean(to)}`,
+      `From: ${clean(account.email)}`,
+      `Subject: ${clean(subject)}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=utf-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(String(bodyText),'utf8').toString('base64')
+    ]
+    const raw=Buffer.from(lines.join('\\r\\n')).toString('base64url')
+    const sent=await gmail.users.messages.send({userId:'me',requestBody:{raw}})
+    res.json({ok:true,messageId:sent.data.id,from:account.email,to})
+  }catch(error){
+    res.status(502).json({error:'Gmail could not send this message. Check the connection, account permissions and Gmail sending limits.'})
+  }
+})
 router.delete('/accounts/:id',(req,res)=>{
   store.deleteGoogleAccount(req.params.id)
   res.json({ok:true})
