@@ -32,12 +32,22 @@ function validSession(token){
     return payload.exp>Date.now()
   }catch{return false}
 }
+const loginAttempts=new Map()
 app.post('/api/auth/login',(req,res)=>{
+  const ip=req.ip||'unknown'
+  const attempt=loginAttempts.get(ip)||{count:0,blockedUntil:0}
+  if(attempt.blockedUntil>Date.now())return res.status(429).json({error:'Too many sign-in attempts. Wait 15 minutes and try again.'})
   const supplied=String(req.body?.password||'')
   const expected=String(process.env.APP_PASSWORD||'')
   if(!expected||!process.env.APP_SESSION_SECRET)return res.status(503).json({error:'App owner login is not configured on the hosting service.'})
   const a=Buffer.from(supplied),b=Buffer.from(expected)
-  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:'Incorrect password.'})
+  if(a.length!==b.length||!crypto.timingSafeEqual(a,b)){
+    attempt.count++
+    if(attempt.count>=5){attempt.blockedUntil=Date.now()+15*60*1000;attempt.count=0}
+    loginAttempts.set(ip,attempt)
+    return res.status(401).json({error:'Incorrect password.'})
+  }
+  loginAttempts.delete(ip)
   const token=signSession({exp:Date.now()+12*60*60*1000})
   res.cookie('tumiyes_session',token,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:12*60*60*1000,path:'/'})
   res.json({ok:true})
