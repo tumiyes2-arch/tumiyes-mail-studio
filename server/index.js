@@ -17,7 +17,7 @@ app.get('/api/contacts',(req,res)=>res.json(store.contacts()))
 app.post('/api/contacts',(req,res)=>{
   const {id,name,email,optedIn=false}=req.body||{}
   if(!name||!email||!String(email).includes('@'))return res.status(400).json({error:'A valid name and email are required.'})
-  const item=store.addContact({id:id||crypto.randomUUID(),name:String(name).slice(0,120),email:String(email).toLowerCase().slice(0,254),status})
+  const item=store.addContact({id:id||crypto.randomUUID(),name:String(name).slice(0,120),email:String(email).toLowerCase().slice(0,254),status:optedIn===true?'Subscribed':'Pending'})
   res.status(201).json(item)
 })
 app.delete('/api/contacts/:id',(req,res)=>{store.deleteContact(req.params.id);res.json({ok:true})})
