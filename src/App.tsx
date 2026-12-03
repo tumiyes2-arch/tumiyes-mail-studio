@@ -98,7 +98,7 @@ export default function App() {
     setAwaitingConfirmation(true)
     window.location.href=href
   }
-  function enterSending(){if(!approved.length){setNotice('Use Approve All before entering sending mode.');return}setQueueIndex(0);setAwaitingConfirmation(false);setSendingMode(true);setPage('Sending')}
+  function enterSending(){if(!approved.length){setNotice('Use Approve All before entering sending mode.');return}setQueueIndex(0);setAwaitingConfirmation(false);setPage('Sending')}
   function clearCampaign(){if(generating)return;setMessages([]);sessionStorage.removeItem('tms-messages');setApprovedAll(false);setQueueIndex(0);setAwaitingConfirmation(false);sessionStorage.removeItem('tms-awaiting-confirmation');sessionStorage.removeItem('tms-queue-index');setEmailList('');setNotice('Current campaign cleared. Previously stored contacts and sent history are not deleted.')}
   if(authChecking)return <div className="auth-screen"><div className="auth-card"><h1>Tumiyes Mail Studio</h1><p>Checking secure session…</p></div></div>
   if(!authenticated)return <div className="auth-screen"><form className="auth-card" onSubmit={signIn}><div className="auth-mark"><Mail size={25}/></div><h1>Tumiyes Mail Studio</h1><p>Sign in to your private email workspace.</p><label>Owner password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter app password"/></label>{loginError&&<p className="auth-error">{loginError}</p>}<button className="primary">Sign in securely</button><small>Keep your password private.</small></form></div>
