@@ -56,6 +56,19 @@ export const store={
     const result=await pool.query('SELECT data FROM tms_contacts WHERE email=$1',[item.email])
     return result.rows[0]?.data
   },
+
+  async updateContactStatus(email,status){
+    await ready()
+    const normalized=String(email).toLowerCase()
+    if(!pool){
+      const d=readLocal()
+      d.contacts=d.contacts.map(c=>String(c.email).toLowerCase()===normalized?{...c,status}:c)
+      writeLocal(d)
+      return d.contacts.find(c=>String(c.email).toLowerCase()===normalized)
+    }
+    const result=await pool.query("UPDATE tms_contacts SET data=jsonb_set(data,'{status}',to_jsonb($2::text),true) WHERE email=$1 RETURNING data",[normalized,status])
+    return result.rows[0]?.data
+  },
   async deleteContact(id){
     await ready()
     if(!pool){const d=readLocal();d.contacts=d.contacts.filter(c=>c.id!==id);writeLocal(d);return}

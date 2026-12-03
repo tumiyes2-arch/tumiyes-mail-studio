@@ -15,11 +15,7 @@ services:
         sync: false
       - key: APP_SESSION_SECRET
         sync: false
-      - key: GOOGLE_CLIENT_ID
+      - key: CLOUDFLARE_ACCOUNT_ID
         sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: GOOGLE_REDIRECT_URI
-        sync: false
-      - key: TOKEN_ENCRYPTION_KEY
+      - key: CLOUDFLARE_API_TOKEN
         sync: false

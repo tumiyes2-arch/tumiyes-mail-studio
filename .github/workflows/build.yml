@@ -1,7 +1,7 @@
 name: Build check
 on:
   push:
-    branches: [main]
+    branches: [main, gmail-go-handoff]
   pull_request:
     branches: [main]
 jobs:
@@ -14,4 +14,4 @@ jobs:
           node-version: 20
       - run: npm install
       - run: npm run build
-      - run: node --check server/index.js && node --check server/gmail.js && node --check server/store.js
+      - run: node --check server/index.js && node --check server/ai.js && node --check server/store.js
