@@ -69,7 +69,7 @@ router.post('/send-one',async(req,res)=>{
     const client=oauthClient()
     client.setCredentials({refresh_token:decrypt(account.refreshToken)})
     const gmail=google.gmail({version:'v1',auth:client})
-    const clean=(value)=>String(value).replace(/[\\r\\n]+/g,' ').trim()
+    const clean=(value)=>String(value).replace(/[\r\n]+/g,' ').trim()
     const lines=[
       `To: ${clean(to)}`,
       `From: ${clean(account.email)}`,
@@ -80,7 +80,7 @@ router.post('/send-one',async(req,res)=>{
       '',
       Buffer.from(String(bodyText),'utf8').toString('base64')
     ]
-    const raw=Buffer.from(lines.join('\\r\\n')).toString('base64url')
+    const raw=Buffer.from(lines.join('\r\n')).toString('base64url')
     const sent=await gmail.users.messages.send({userId:'me',requestBody:{raw}})
     res.json({ok:true,messageId:sent.data.id,from:account.email,to})
   }catch(error){
