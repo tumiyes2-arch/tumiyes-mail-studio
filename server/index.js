@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Resend } from 'resend'
 import { store } from './store.js'
+import gmailRouter from './gmail.js'
 
 const app=express()
 const PORT=process.env.PORT||3001
@@ -11,6 +12,7 @@ const __dirname=path.dirname(fileURLToPath(import.meta.url))
 app.use(cors())
 app.use(express.json({limit:'1mb'}))
 app.get('/api/health',(req,res)=>res.json({ok:true,service:'Tumiyes Mail Studio'}))
+app.use('/api/gmail',gmailRouter)
 app.get('/api/contacts',(req,res)=>res.json(store.contacts()))
 app.post('/api/contacts',(req,res)=>{
   const {id,name,email,status='Subscribed'}=req.body||{}
