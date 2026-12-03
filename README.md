@@ -25,8 +25,10 @@ The owner session is stored in an HttpOnly, SameSite=Lax cookie and expires afte
 4. Run `npm run dev`.
 5. Open the local Vite address shown in the terminal.
 
-## Important deployment note
+## Persistent database
 
-The current JSON data store writes to the service filesystem. Some free hosting plans use ephemeral filesystems, so contacts, campaigns, and connected Gmail account records may be lost after a restart or redeploy. A persistent database must be configured before relying on the app for important contact data or production sending.
+The app now supports PostgreSQL for durable contacts, campaigns, and encrypted Gmail account records. Set `DATABASE_URL` to the connection string from your PostgreSQL provider. The app creates its required tables automatically at startup. In production, the server refuses to start without `DATABASE_URL`; local development can still use the JSON file fallback.
+
+The Render blueprint declares `DATABASE_URL` as a private environment variable, but it does not create a database automatically. Create a PostgreSQL database with a provider such as Neon or Supabase, then copy its connection string into the web service's private environment variables. Never put the connection string in source code or chat.
 
 Gmail sending should only be used for recipients who have clearly agreed to receive the messages. Respect opt-outs and provider sending limits.
