@@ -3,7 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { store } from './store.js'
-import gmailRouter from './gmail.js'
+import aiRouter from './ai.js'
 
 const app=express()
 const PORT=process.env.PORT||3001
@@ -58,18 +58,18 @@ app.post('/api/auth/logout',(req,res)=>{
   res.json({ok:true})
 })
 app.use('/api',(req,res,next)=>{
-  if(req.path==='/health'||req.path==='/auth/login'||req.path==='/auth/session'||req.path==='/gmail/callback')return next()
+  if(req.path==='/health'||req.path==='/auth/login'||req.path==='/auth/session')return next()
   const token=parseCookies(req.headers.cookie||'').tumiyes_session
   if(!validSession(token))return res.status(401).json({error:'Please sign in to use Tumiyes Mail Studio.'})
   next()
 })
 
 app.get('/api/health',(req,res)=>res.json({ok:true,service:'Tumiyes Mail Studio',persistentStorage:store.persistent}))
-app.use('/api/gmail',gmailRouter)
+app.use('/api/ai',aiRouter)
 app.get('/api/contacts',async(req,res)=>res.json(await store.contacts()))
 app.post('/api/contacts',async(req,res)=>{
-  const {id,name,email,optedIn=false}=req.body||{}
-  if(!name||!email||!String(email).includes('@'))return res.status(400).json({error:'A valid name and email are required.'})
+  const {id,name='',email,optedIn=false}=req.body||{}
+  if(!email||!String(email).includes('@'))return res.status(400).json({error:'A valid email is required.'})
   const item=await store.addContact({id:id||crypto.randomUUID(),name:String(name).slice(0,120),email:String(email).toLowerCase().slice(0,254),status:optedIn===true?'Subscribed':'Pending'})
   res.status(201).json(item)
 })
@@ -83,8 +83,7 @@ app.post('/api/contacts/import',async(req,res)=>{
   for(const row of rows){
     const name=String(row?.name||'').trim().slice(0,120)
     const email=String(row?.email||'').trim().toLowerCase().slice(0,254)
-    const at=email.indexOf('@')
-    if(!name||at<1||!email.slice(at+1).includes('.')||email.endsWith('.')){invalid++;continue}
+    if(!/^\\S+@\\S+\\.\\S+$/.test(email)){invalid++;continue}
     if(known.has(email)){duplicates++;continue}
     const optedIn=row?.optedIn===true
     await store.addContact({id:crypto.randomUUID(),name,email,status:optedIn?'Subscribed':'Pending'})
@@ -92,15 +91,13 @@ app.post('/api/contacts/import',async(req,res)=>{
   }
   res.status(200).json({imported,duplicates,invalid})
 })
-
 app.get('/api/campaigns',async(req,res)=>res.json(await store.campaigns()))
 app.post('/api/campaigns',async(req,res)=>{
-  const {id,name,subject,body='',status='Draft',senderAccountId=''}=req.body||{}
+  const {id,name,subject,body='',status='Draft'}=req.body||{}
   if(!name||!subject)return res.status(400).json({error:'Campaign name and subject are required.'})
-  const item=await store.addCampaign({id:id||crypto.randomUUID(),name,subject,body,status,senderAccountId,sent:0,opens:0,clicks:0})
+  const item=await store.addCampaign({id:id||crypto.randomUUID(),name,subject,body,status,sent:0,opens:0,clicks:0})
   res.status(201).json(item)
 })
-// Legacy bulk-send route removed: delivery uses the reviewed, individually approved Gmail flow.
 const dist=path.join(process.cwd(),'dist')
 app.use(express.static(dist))
 app.get('*',(req,res)=>res.sendFile(path.join(dist,'index.html'),err=>{if(err)res.status(404).send('Build the frontend first with npm run build.')}))
