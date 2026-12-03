@@ -92,21 +92,28 @@ export default function App() {
     if(!current)return
     if(awaitingConfirmation){
       const next=queue.find(item=>item.id!==current.id)
-      setMessages(items=>items.map(m=>m.id===current.id?{...m,status:'Sent confirmed'}:next&&m.id===next.id?{...m,status:'Opened — not confirmed sent'}:m))
+      const updated=messages.map(m=>m.id===current.id?{...m,status:'Sent confirmed' as const}:next&&m.id===next.id?{...m,status:'Opened — not confirmed sent' as const}:m)
+      sessionStorage.setItem('tms-messages',JSON.stringify(updated))
+      setMessages(updated)
       setQueueIndex(0)
       if(next){
+        sessionStorage.setItem('tms-awaiting-confirmation','true')
         setAwaitingConfirmation(true)
         const href=`mailto:${encodeURIComponent(next.email)}?subject=${encodeURIComponent(next.subject)}&body=${encodeURIComponent(next.body)}`
         window.location.href=href
       }else{
+        sessionStorage.setItem('tms-awaiting-confirmation','false')
         setAwaitingConfirmation(false)
         setNotice('All approved messages have been confirmed. Sending queue complete.')
       }
       return
     }
-    const href=`mailto:${encodeURIComponent(current.email)}?subject=${encodeURIComponent(current.subject)}&body=${encodeURIComponent(current.body)}`
-    setMessages(items=>items.map(m=>m.id===current.id?{...m,status:'Opened — not confirmed sent'}:m))
+    const updated=messages.map(m=>m.id===current.id?{...m,status:'Opened — not confirmed sent' as const}:m)
+    sessionStorage.setItem('tms-messages',JSON.stringify(updated))
+    sessionStorage.setItem('tms-awaiting-confirmation','true')
+    setMessages(updated)
     setAwaitingConfirmation(true)
+    const href=`mailto:${encodeURIComponent(current.email)}?subject=${encodeURIComponent(current.subject)}&body=${encodeURIComponent(current.body)}`
     window.location.href=href
   }
   function enterSending(){if(!approved.length){setNotice('Use Approve All before entering sending mode.');return}setQueueIndex(0);setAwaitingConfirmation(false);setPage('Sending')}
