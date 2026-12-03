@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Mail, Users, Settings, Send, Plus, Sparkles, ArrowLeft, CheckCircle2, Pause, Play, Trash2 } from 'lucide-react'
+import { Mail, Users, Settings, Send, Sparkles, ArrowLeft, CheckCircle2 } from 'lucide-react'
 
 type Contact = { id: string; name: string; email: string; status: string }
 type Message = { id: string; email: string; name: string; subject: string; body: string; approved: boolean; status: 'Draft'|'Approved'|'Opened — not confirmed sent'|'Sent confirmed'|'Needs attention' }
@@ -65,7 +65,7 @@ export default function App() {
     const created:Message[]=[]
     for(let i=0;i<recipients.length;i++){
       try{
-        const r=await fetch('/api/ai/generate-one',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instruction,recipient:recipients[i],consentConfirmed:true})})
+        const r=await fetch('/api/ai/generate-one',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instruction,recipient:recipients[i]})})
         const d=await r.json()
         if(!r.ok){setNotice(d.error||`Stopped at recipient ${i+1}. No email was sent.`);break}
         created.push({id:`${recipients[i].email}-${i}`,email:recipients[i].email,name:'',subject:d.subject,body:d.body,approved:false,status:'Draft'})
@@ -95,7 +95,7 @@ export default function App() {
     window.location.href=href
   }
   function enterSending(){if(!approved.length){setNotice('Use Approve All before entering sending mode.');return}setQueueIndex(0);setAwaitingConfirmation(false);setSendingMode(true);setPage('Sending')}
-  function clearCampaign(){if(generating)return;setMessages([]);setApprovedAll(false);setQueueIndex(0);setAwaitingConfirmation(false);setSendingMode(false);setEmailList('');setNotice('Current campaign cleared. Previously stored contacts and sent history are not deleted.')}
+  function clearCampaign(){if(generating)return;setMessages([]);setApprovedAll(false);setQueueIndex(0);setAwaitingConfirmation(false);setEmailList('');setNotice('Current campaign cleared. Previously stored contacts and sent history are not deleted.')}
   if(authChecking)return <div className="auth-screen"><div className="auth-card"><h1>Tumiyes Mail Studio</h1><p>Checking secure session…</p></div></div>
   if(!authenticated)return <div className="auth-screen"><form className="auth-card" onSubmit={signIn}><div className="auth-mark"><Mail size={25}/></div><h1>Tumiyes Mail Studio</h1><p>Sign in to your private email workspace.</p><label>Owner password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter app password"/></label>{loginError&&<p className="auth-error">{loginError}</p>}<button className="primary">Sign in securely</button><small>Keep your password private.</small></form></div>
   return <div className="shell"><aside className="sidebar"><div className="brand"><span className="brand-icon"><Mail/></span><span><b>Tumiyes</b><small>MAIL STUDIO</small></span></div><p className="nav-caption">WORKSPACE</p>{(['Campaign','Contacts','Sending','Settings'] as Page[]).map((p,i)=><button key={p} className={page===p?'nav active':'nav'} onClick={()=>p==='Sending'&&approved.length===0?setNotice('Approve your generated messages first.'):setPage(p)}>{[<Sparkles/>,<Users/>,<Send/>,<Settings/>][i]}{p}</button>)}<div className="side-bottom"><span className={apiReady?'dot online':'dot'}/>{apiReady?'Backend connected':'Backend offline'}</div></aside>
