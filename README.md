@@ -1,34 +1,44 @@
 # Tumiyes Mail Studio
 
-Private email campaign workspace built with React, TypeScript, Vite, and Express.
+A private campaign-preparation workspace built with React, TypeScript, Vite, and Express.
 
-## Security setup before first use
+## Current workflow
 
-The server now requires an owner password before allowing access to contacts, campaigns, Gmail account management, or sending endpoints.
+1. Paste recipient email addresses and write one campaign instruction.
+2. Confirm that every recipient has agreed to receive the emails.
+3. The server records recipients as subscribed and generates one message at a time through Cloudflare Workers AI.
+4. Review and edit the generated messages, then use **Approve All**.
+5. Enter the sending screen. The website opens a prefilled email compose window using a `mailto:` handoff to the phone's configured mail app (intended to be Gmail Go).
+6. After sending in the mail app, return to the website and tap the same fixed-position button to confirm that message and open the next one.
 
-Set these private environment variables in your hosting provider:
+The app deliberately does not connect to Gmail accounts, request Google OAuth, or send mail through the Gmail API. Opening a compose window is not proof of delivery. The app marks a message **Sent confirmed** only after the user explicitly confirms sending. If the user cancels or is unsure, do not confirm it.
 
-- `APP_PASSWORD`: a unique owner password with at least 12 characters.
-- `APP_SESSION_SECRET`: a separate random secret with at least 32 characters. Never reuse the owner password here.
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI`: Google OAuth web application credentials.
-- `TOKEN_ENCRYPTION_KEY`: 64 hexadecimal characters representing 32 random bytes, used to encrypt Gmail refresh tokens at rest.
+## Required hosting environment
 
-Do not put real secrets in this repository, screenshots, or ChatGPT messages. Use your hosting provider's private environment-variable settings. The app will not allow owner sign-in until the two app authentication variables are configured.
+- `APP_PASSWORD`: unique owner password, at least 12 characters.
+- `APP_SESSION_SECRET`: separate random secret, at least 32 characters.
+- `DATABASE_URL`: PostgreSQL connection string for persistent contacts and campaigns.
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: credentials for Cloudflare Workers AI. There is no automatic paid fallback.
 
-The owner session is stored in an HttpOnly, SameSite=Lax cookie and expires after 12 hours. Five failed password attempts from the same IP trigger a 15-minute lockout.
+Do not commit secrets or paste them into public issues. Configure them only in the hosting provider's private environment-variable settings. AI generation remains unavailable until the Cloudflare credentials are configured.
+
+## Free usage and limitations
+
+Cloudflare's free AI allocation is limited and can change. A quota or provider error stops generation; this application does not automatically upgrade or switch to a paid provider. A batch can therefore stop part-way through, and generated messages remain visible in the current browser session.
+
+## Important operational notes
+
+- Use only recipient lists with documented permission to receive your messages. Respect opt-outs and applicable email laws and provider limits.
+- The current generation interface accepts email addresses only. It does not research recipients or infer names/business facts. Add verified recipient context before asking the AI to refer to specific business details.
+- Gmail Go handoff must be tested on the actual Android device. Android may require a return/back action from Gmail Go to the browser. Auto Clicker timing and coordinates must be configured and tested manually.
+- A mailto handoff can be limited by Android/browser URL handling and message length. This is not a bulk-send API.
+- The current message review list is held in the active browser session; do not clear browser data or close the page before finishing a campaign.
 
 ## Local development
 
-1. Copy `.env.example` to `.env`.
-2. Fill in the required secrets locally.
-3. Install dependencies with `npm install`.
-4. Run `npm run dev`.
-5. Open the local Vite address shown in the terminal.
+1. Copy `.env.example` to `.env` and fill in private values.
+2. Install dependencies with `npm install`.
+3. Run `npm run dev`.
+4. Open the Vite address shown in the terminal.
 
-## Persistent database
-
-The app now supports PostgreSQL for durable contacts, campaigns, and encrypted Gmail account records. Set `DATABASE_URL` to the connection string from your PostgreSQL provider. The app creates its required tables automatically at startup. In production, the server refuses to start without `DATABASE_URL`; local development can still use the JSON file fallback.
-
-The Render blueprint declares `DATABASE_URL` as a private environment variable, but it does not create a database automatically. Create a PostgreSQL database with a provider such as Neon or Supabase, then copy its connection string into the web service's private environment variables. Never put the connection string in source code or chat.
-
-Gmail sending should only be used for recipients who have clearly agreed to receive the messages. Respect opt-outs and provider sending limits.
+The production server requires `DATABASE_URL` so campaign contacts are not stored on an ephemeral host filesystem.
