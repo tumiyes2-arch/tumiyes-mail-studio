@@ -92,7 +92,26 @@ export default function App() {
     setSending(false); setPaused(false); pauseRef.current=false
     setNotice(stopRef.current?'Sending stopped':`Sending finished. Processed ${completed} approved messages.`)
   }
-  async function importCSV(file?:File) {\n    if(!file)return\n    if(!file.name.toLowerCase().endsWith('.csv')){setNotice('Please choose a CSV file.');return}\n    try {\n      const rows=parseCSV((await file.text()).replace(/^\\uFEFF/,''))\n      if(rows.length<2){setNotice('The CSV needs a header row and at least one contact.');return}\n      const headers=rows[0].map(value=>value.toLowerCase().replace(/[^a-z]/g,''))\n      const nameIndex=headers.indexOf('name'), emailIndex=headers.indexOf('email')\n      const consentIndex=headers.findIndex(value=>['consent','optedin','subscribed','permission'].includes(value))\n      if(nameIndex<0||emailIndex<0){setNotice('CSV headers must include name and email.');return}\n      const contacts=rows.slice(1).map(row=>({name:row[nameIndex]||'',email:row[emailIndex]||'',optedIn:consentIndex>=0 && ['yes','true','1','subscribed','optedin'].includes((row[consentIndex]||'').toLowerCase().replace(/[\\s_-]/g,''))}))\n      const response=await fetch('/api/contacts/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contacts})})\n      const data=await response.json()\n      if(!response.ok){setNotice(data.error||'CSV import failed');return}\n      setNotice('Imported '+data.imported+' contacts. '+data.duplicates+' duplicates skipped; '+data.invalid+' invalid rows skipped.')\n      load()\n    } catch {setNotice('Could not read this CSV file. Please check its format.')}\n  }\n\n  async function addContact(e: React.FormEvent) {
+  async function importCSV(file?:File) {
+    if(!file)return
+    if(!file.name.toLowerCase().endsWith('.csv')){setNotice('Please choose a CSV file.');return}
+    try {
+      const rows=parseCSV((await file.text()).replace(String.fromCharCode(65279),''))
+      if(rows.length<2){setNotice('The CSV needs a header row and at least one contact.');return}
+      const headers=rows[0].map(value=>value.toLowerCase().replace(/[^a-z]/g,''))
+      const nameIndex=headers.indexOf('name'), emailIndex=headers.indexOf('email')
+      const consentIndex=headers.findIndex(value=>['consent','optedin','subscribed','permission'].includes(value))
+      if(nameIndex<0||emailIndex<0){setNotice('CSV headers must include name and email.');return}
+      const contacts=rows.slice(1).map(row=>({name:row[nameIndex]||'',email:row[emailIndex]||'',optedIn:consentIndex>=0 && ['yes','true','1','subscribed','optedin'].includes((row[consentIndex]||'').toLowerCase().replace(/[\\s_-]/g,''))}))
+      const response=await fetch('/api/contacts/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contacts})})
+      const data=await response.json()
+      if(!response.ok){setNotice(data.error||'CSV import failed');return}
+      setNotice('Imported '+data.imported+' contacts. '+data.duplicates+' duplicates skipped; '+data.invalid+' invalid rows skipped.')
+      load()
+    } catch {setNotice('Could not read this CSV file. Please check its format.')}
+  }
+
+  async function addContact(e: React.FormEvent) {
     e.preventDefault()
     const r = await fetch('/api/contacts', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name,email,optedIn:contactConsent}) })
     if (r.ok) { setName(''); setEmail(''); setContactConsent(false); setNotice('Contact added'); load() } else setNotice('Could not add contact')
