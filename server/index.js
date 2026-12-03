@@ -1,6 +1,7 @@
 import express from 'express'
 import cors from 'cors'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { Resend } from 'resend'
 import { store } from './store.js'
@@ -11,6 +12,51 @@ const PORT=process.env.PORT||3001
 const __dirname=path.dirname(fileURLToPath(import.meta.url))
 app.use(cors())
 app.use(express.json({limit:'1mb'}))
+
+function parseCookies(header=''){
+  return Object.fromEntries(header.split(';').map(part=>part.trim().split('=').map(decodeURIComponent)).filter(pair=>pair.length===2))
+}
+function signSession(payload){
+  const encoded=Buffer.from(JSON.stringify(payload)).toString('base64url')
+  const signature=crypto.createHmac('sha256',process.env.APP_SESSION_SECRET).update(encoded).digest('base64url')
+  return encoded+'.'+signature
+}
+function validSession(token){
+  try{
+    const [encoded,signature]=String(token||'').split('.')
+    if(!encoded||!signature||!process.env.APP_SESSION_SECRET)return false
+    const expected=crypto.createHmac('sha256',process.env.APP_SESSION_SECRET).update(encoded).digest()
+    const actual=Buffer.from(signature,'base64url')
+    if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return false
+    const payload=JSON.parse(Buffer.from(encoded,'base64url').toString('utf8'))
+    return payload.exp>Date.now()
+  }catch{return false}
+}
+app.post('/api/auth/login',(req,res)=>{
+  const supplied=String(req.body?.password||'')
+  const expected=String(process.env.APP_PASSWORD||'')
+  if(!expected||!process.env.APP_SESSION_SECRET)return res.status(503).json({error:'App owner login is not configured on the hosting service.'})
+  const a=Buffer.from(supplied),b=Buffer.from(expected)
+  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:'Incorrect password.'})
+  const token=signSession({exp:Date.now()+12*60*60*1000})
+  res.cookie('tumiyes_session',token,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:12*60*60*1000,path:'/'})
+  res.json({ok:true})
+})
+app.get('/api/auth/session',(req,res)=>{
+  const token=parseCookies(req.headers.cookie||'').tumiyes_session
+  res.json({authenticated:validSession(token)})
+})
+app.post('/api/auth/logout',(req,res)=>{
+  res.clearCookie('tumiyes_session',{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/'})
+  res.json({ok:true})
+})
+app.use('/api',(req,res,next)=>{
+  if(req.path==='/health'||req.path==='/auth/login'||req.path==='/auth/session'||req.path==='/gmail/callback')return next()
+  const token=parseCookies(req.headers.cookie||'').tumiyes_session
+  if(!validSession(token))return res.status(401).json({error:'Please sign in to use Tumiyes Mail Studio.'})
+  next()
+})
+
 app.get('/api/health',(req,res)=>res.json({ok:true,service:'Tumiyes Mail Studio'}))
 app.use('/api/gmail',gmailRouter)
 app.get('/api/contacts',(req,res)=>res.json(store.contacts()))
