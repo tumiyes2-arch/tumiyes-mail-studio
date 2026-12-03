@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Mail, Users, BarChart3, Settings, Plus, Send, Menu } from 'lucide-react'
 
 type Contact = { id: string; name: string; email: string; status: string }
-type Campaign = { id: string; name: string; subject: string; body: string; status: string; sent: number; opens: number; clicks: number }
+type Campaign = { id: string; name: string; subject: string; body: string; status: string; sent: number; opens: number; clicks: number; senderAccountId?: string }
 type GmailAccount = { id: string; email: string; connectedAt: string }
 
 export default function App() {
@@ -18,12 +18,13 @@ export default function App() {
   const [apiReady, setApiReady] = useState(false)
   const [gmailAccounts, setGmailAccounts] = useState<GmailAccount[]>([])
   const [gmailConfigured, setGmailConfigured] = useState(false)
+  const [senderAccountId, setSenderAccountId] = useState('')
 
   async function load() {
     try {
       const [c, m, h, g] = await Promise.all([fetch('/api/contacts'), fetch('/api/campaigns'), fetch('/api/health'), fetch('/api/gmail/status')])
       if (c.ok && m.ok) { setContacts(await c.json()); setCampaigns(await m.json()) }
-      if (g.ok) { const data = await g.json(); setGmailAccounts(data.accounts || []); setGmailConfigured(Boolean(data.configured)) }
+      if (g.ok) { const data = await g.json(); setGmailAccounts(data.accounts || []); setGmailConfigured(Boolean(data.configured)); setSenderAccountId(current => current || data.accounts?.[0]?.id || '') }
       setApiReady(h.ok)
     } catch { setApiReady(false) }
   }
@@ -45,7 +46,7 @@ export default function App() {
   }
   async function addCampaign(e: React.FormEvent) {
     e.preventDefault()
-    const r = await fetch('/api/campaigns', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name:campaignName,subject,body}) })
+    const r = await fetch('/api/campaigns', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name:campaignName,subject,body,senderAccountId}) })
     if (r.ok) { setCampaignName(''); setSubject(''); setBody(''); setNotice('Campaign saved as draft'); load() } else setNotice('Could not save campaign')
   }
   return <div className="shell">
@@ -61,7 +62,7 @@ export default function App() {
         <div className="stats"><article><Users/><small>CONTACTS</small><strong>{contacts.length}</strong></article><article><Mail/><small>CAMPAIGNS</small><strong>{campaigns.length}</strong></article><article><Send/><small>EMAILS SENT</small><strong>{campaigns.reduce((n,c)=>n+(c.sent||0),0)}</strong></article><article><BarChart3/><small>AVG. OPENS</small><strong>—</strong></article></div>
         <div className="panel"><h3>Recent campaigns</h3><CampaignList campaigns={campaigns}/></div>
       </>}
-      {page==='Campaigns' && <div className="columns"><div className="panel"><h3>Create a campaign</h3><form onSubmit={addCampaign}><label>Campaign name<input required value={campaignName} onChange={e=>setCampaignName(e.target.value)} placeholder="December newsletter"/></label><label>Email subject<input required value={subject} onChange={e=>setSubject(e.target.value)} placeholder="Your subject line"/></label><label>Email content<textarea rows={7} value={body} onChange={e=>setBody(e.target.value)} placeholder="Write your email here. Use {{name}} to personalize."/></label><button className="primary">Save draft</button></form></div><div className="panel"><h3>Your campaigns</h3><CampaignList campaigns={campaigns}/></div></div>}
+      {page==='Campaigns' && <div className="columns"><div className="panel"><h3>Create a campaign</h3><form onSubmit={addCampaign}><label>Campaign name<input required value={campaignName} onChange={e=>setCampaignName(e.target.value)} placeholder="December newsletter"/></label><label>Sending Gmail account<select required value={senderAccountId} onChange={e=>setSenderAccountId(e.target.value)}><option value="">Choose a connected Gmail account</option>{gmailAccounts.map(a=><option key={a.id} value={a.id}>{a.email}</option>)}</select></label><label>Email subject<input required value={subject} onChange={e=>setSubject(e.target.value)} placeholder="Your subject line"/></label><label>Email content<textarea rows={7} value={body} onChange={e=>setBody(e.target.value)} placeholder="Write your email here. Use {{name}} to personalize."/></label><button className="primary">Save draft</button><p className="hint">Connect a Gmail account in Settings first. The selected account will be saved with this campaign.</p></form></div><div className="panel"><h3>Your campaigns</h3><CampaignList campaigns={campaigns}/></div></div>}
       {page==='Contacts' && <div className="columns"><div className="panel"><h3>Add a contact</h3><form onSubmit={addContact}><label>Full name<input required value={name} onChange={e=>setName(e.target.value)} placeholder="Contact name"/></label><label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com"/></label><button className="primary">Add contact</button></form><p className="hint">Only add people who have agreed to receive your emails.</p></div><div className="panel"><h3>Contact list ({contacts.length})</h3>{contacts.length===0?<p className="hint">Your contacts will appear here.</p>:contacts.map(c=><div className="list-row" key={c.id}><b>{c.name}</b><span>{c.email}</span></div>)}</div></div>}
       {page==='Analytics' && <div className="panel"><h3>Campaign performance</h3><p className="hint">Actual open and click tracking is not connected yet. Summary values are based on campaign data stored by the app.</p><CampaignList campaigns={campaigns}/></div>}
       {page==='Settings' && <div className="columns"><div className="panel"><h3>Gmail accounts</h3><p className="hint">Connect Gmail accounts securely through Google. You can add or disconnect accounts here and choose a sender later when preparing a campaign.</p><button className="primary" onClick={connectGmail}>Connect a Gmail account</button>{!gmailConfigured && <p className="hint">Google OAuth setup is still required on the hosting service before this button can connect an account.</p>}</div><div className="panel"><h3>Connected accounts ({gmailAccounts.length})</h3>{gmailAccounts.length===0?<p className="hint">No Gmail accounts connected yet.</p>:gmailAccounts.map(a=><div className="list-row" key={a.id}><b>{a.email}</b><button className="tag" onClick={()=>disconnectGmail(a.id)}>Disconnect</button></div>)}</div></div>}
