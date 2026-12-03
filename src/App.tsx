@@ -49,7 +49,7 @@ export default function App() {
   }
   function generatePreviews() {
     const eligible = contacts.filter(contact => contact.status === 'Subscribed')
-    setPreviews(eligible.map(contact => ({contactId:contact.id,name:contact.name,email:contact.email,subject:subject.replaceAll('{{name}}',contact.name),body:body.replaceAll('{{name}}',contact.name).replaceAll('{{email}}',contact.email),approved:false})))
+    setPreviews(eligible.map(contact => ({contactId:contact.id,name:contact.name,email:contact.email,subject:subject.split('{{name}}').join(contact.name),body:body.split('{{name}}').join(contact.name).split('{{email}}').join(contact.email),approved:false})))
     setNotice(eligible.length ? `Generated ${eligible.length} message previews for review` : 'No subscribed contacts to preview')
   }
   function updatePreview(index:number, patch:Partial<PreviewMessage>) { setPreviews(items=>items.map((item,i)=>i===index?{...item,...patch}:item)) }
