@@ -14,7 +14,7 @@ app.use(cors())
 app.use(express.json({limit:'1mb'}))
 
 function parseCookies(header=''){
-  return Object.fromEntries(header.split(';').map(part=>part.trim().split('=').map(decodeURIComponent)).filter(pair=>pair.length===2))
+  try{return Object.fromEntries(header.split(';').map(part=>part.trim().split('=').map(decodeURIComponent)).filter(pair=>pair.length===2))}catch{return {}}
 }
 function signSession(payload){
   const encoded=Buffer.from(JSON.stringify(payload)).toString('base64url')
@@ -39,7 +39,7 @@ app.post('/api/auth/login',(req,res)=>{
   if(attempt.blockedUntil>Date.now())return res.status(429).json({error:'Too many sign-in attempts. Wait 15 minutes and try again.'})
   const supplied=String(req.body?.password||'')
   const expected=String(process.env.APP_PASSWORD||'')
-  if(!expected||!process.env.APP_SESSION_SECRET)return res.status(503).json({error:'App owner login is not configured on the hosting service.'})
+  if(expected.length<12||String(process.env.APP_SESSION_SECRET||'').length<32)return res.status(503).json({error:'Owner login is not configured securely. Set APP_PASSWORD (at least 12 characters) and APP_SESSION_SECRET (at least 32 characters).'})
   const a=Buffer.from(supplied),b=Buffer.from(expected)
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b)){
     attempt.count++
