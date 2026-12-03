@@ -26,6 +26,10 @@ function parseCSV(text:string): string[][] {
 
 export default function App() {
   const [page, setPage] = useState('Overview')
+  const [authenticated, setAuthenticated] = useState(false)
+  const [authChecking, setAuthChecking] = useState(true)
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginError, setLoginError] = useState('')
   const [contacts, setContacts] = useState<Contact[]>([])
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [name, setName] = useState('')
@@ -55,7 +59,13 @@ export default function App() {
       setApiReady(h.ok)
     } catch { setApiReady(false) }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { fetch('/api/auth/session').then(r=>r.json()).then(data=>{if(data.authenticated){setAuthenticated(true);load()}}).catch(()=>{}).finally(()=>setAuthChecking(false)) }, [])
+  async function signIn(e:React.FormEvent) {
+    e.preventDefault();setLoginError('')
+    try { const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:loginPassword})});const data=await r.json();if(!r.ok){setLoginError(data.error||'Sign in failed');return}setAuthenticated(true);setLoginPassword('');load() }
+    catch {setLoginError('Could not reach the app server. Try again.')}
+  }
+  async function signOut() { await fetch('/api/auth/logout',{method:'POST'});setAuthenticated(false);setGmailAccounts([]);setContacts([]);setCampaigns([]);setPreviews([]) }
   async function connectGmail() {
     const r = await fetch('/api/gmail/connect')
     const data = await r.json()
@@ -122,13 +132,15 @@ export default function App() {
     const r = await fetch('/api/campaigns', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name:campaignName,subject,body,senderAccountId}) })
     if (r.ok) { setCampaignName(''); setSubject(''); setBody(''); setNotice('Campaign saved as draft'); load() } else setNotice('Could not save campaign')
   }
+  if(authChecking) return <div className="auth-screen"><div className="auth-card"><h1>Tumiyes Mail Studio</h1><p>Checking your secure session…</p></div></div>
+  if(!authenticated) return <div className="auth-screen"><form className="auth-card" onSubmit={signIn}><div className="auth-mark"><Mail size={25}/></div><h1>Tumiyes Mail Studio</h1><p>Sign in to your private email workspace.</p><label>Owner password<input type="password" autoComplete="current-password" required value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} placeholder="Enter your app password"/></label>{loginError&&<p className="auth-error">{loginError}</p>}<button className="primary" type="submit">Sign in securely</button><small>Your workspace is private. Do not share your password.</small></form></div>
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-icon"><Mail/></span><span><b>Tumiyes</b><small>MAIL STUDIO</small></span></div>
       <p className="nav-caption">WORKSPACE</p>
       {['Overview','Campaigns','Contacts','Analytics','Settings'].map((p,i)=><button key={p} className={page===p?'nav active':'nav'} onClick={()=>setPage(p)}>{[<BarChart3/>,<Send/>,<Users/>,<BarChart3/>,<Settings/>][i]}{p}</button>)}
       <div className="side-bottom"><span className={apiReady?'dot online':'dot'}></span>{apiReady?'Backend connected':'Backend not connected'}</div>
     </aside>
-    <main className="main"><header><div><span className="muted">Workspace /</span> {page}</div><div className="profile">TI <span>Tumiyes</span></div></header>
+    <main className="main"><header><div><span className="muted">Workspace /</span> {page}</div><div className="profile">TI <span>Tumiyes</span><button className="secondary signout" onClick={signOut}>Sign out</button></div></header>
       <section className="content"><div className="heading"><div><small>EMAIL WORKSPACE</small><h1>{page==='Overview'?'Good to see you again.':page}</h1><p>Manage your audience and create meaningful email campaigns.</p></div><span className={apiReady?'pill green':'pill'}>{apiReady?'API connected':'API offline'}</span></div>
       {page==='Overview' && <>
         <div className="hero"><div><small>YOUR EMAIL WORKSPACE</small><h2>Make every message count.</h2><p>Build your audience, prepare campaigns and keep your communication organized.</p><button onClick={()=>setPage('Campaigns')}>Create a campaign <Plus size={16}/></button></div><Mail size={76}/></div>
