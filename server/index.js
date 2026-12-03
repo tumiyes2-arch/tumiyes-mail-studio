@@ -15,7 +15,7 @@ app.get('/api/health',(req,res)=>res.json({ok:true,service:'Tumiyes Mail Studio'
 app.use('/api/gmail',gmailRouter)
 app.get('/api/contacts',(req,res)=>res.json(store.contacts()))
 app.post('/api/contacts',(req,res)=>{
-  const {id,name,email,status='Subscribed'}=req.body||{}
+  const {id,name,email,optedIn=false}=req.body||{}
   if(!name||!email||!String(email).includes('@'))return res.status(400).json({error:'A valid name and email are required.'})
   const item=store.addContact({id:id||crypto.randomUUID(),name:String(name).slice(0,120),email:String(email).toLowerCase().slice(0,254),status})
   res.status(201).json(item)
@@ -30,7 +30,7 @@ app.post('/api/contacts/import',(req,res)=>{
   for(const row of rows){
     const name=String(row?.name||'').trim().slice(0,120)
     const email=String(row?.email||'').trim().toLowerCase().slice(0,254)
-    if(!name||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){invalid++;continue}
+    const at=email.indexOf('@')\n    if(!name||at<1||!email.slice(at+1).includes('.')||email.endsWith('.')){invalid++;continue}
     if(known.has(email)){duplicates++;continue}
     const optedIn=row?.optedIn===true
     store.addContact({id:crypto.randomUUID(),name,email,status:optedIn?'Subscribed':'Pending'})
